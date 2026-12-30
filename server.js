@@ -10,7 +10,7 @@ const OUTPUT_DIR = path.join(__dirname, 'public', 'outputs');
 if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
 const DB_FILE = path.join(__dirname, 'db.json');
-const ADMIN_PIN = process.env.ADMIN_PIN || '1234';
+const ADMIN_PIN = process.env.ADMIN_PIN || '7569';
 const WORKER_KEY = process.env.WORKER_KEY || 'ks-worker-secret';
 const USDT_WALLET = process.env.USDT_WALLET || 'YOUR_USDT_TRC20_ADDRESS';
 const USDT_NETWORK = process.env.USDT_NETWORK || 'TRC20';
