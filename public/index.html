@@ -58,12 +58,27 @@
         <option>Hindi</option>
         <option>English</option>
         <option>Tamil</option>
+        <option>Kannada</option>
+        <option>Malayalam</option>
         <option>Spanish</option>
         <option>Arabic</option>
+        <option>French</option>
         <option>Japanese</option>
+        <option>Korean</option>
+        <option>German</option>
+        <option>Portuguese</option>
+        <option>Russian</option>
+        <option>Chinese</option>
+        <option>Italian</option>
+        <option>Turkish</option>
+        <option>Indonesian</option>
       </select>
       <button onclick="generateVideo()">Generate 30s Video (1 Credit)</button>
       <div id="studioMsg" style="margin-top:10px;font-size:14px;color:#4ade80"></div>
+
+      <!-- My Renders Section -->
+      <h4 style="margin-top:18px;margin-bottom:4px">My Renders</h4>
+      <div id="myRenders"></div>
     </div>
 
     <!-- USDT PRICING -->
@@ -131,6 +146,32 @@
       const res = await fetch('/api/user/' + encodeURIComponent(email));
       const user = await res.json();
       document.getElementById('credits').innerText = user.credits;
+      loadMyJobs();
+    }
+
+    async function loadMyJobs() {
+      const email = document.getElementById('userEmail').value.trim();
+      if (!email) return;
+      const res = await fetch('/api/my-jobs/' + encodeURIComponent(email));
+      const jobs = await res.json();
+      const box = document.getElementById('myRenders');
+      if (!jobs.length) {
+        box.innerHTML = '<div class="item" style="color:#94a3b8">No videos yet.</div>';
+        return;
+      }
+      box.innerHTML = jobs.map(j => `
+        <div class="item">
+          <div style="display:flex;justify-content:space-between;gap:8px">
+            <strong>${j.style} • ${j.language}</strong>
+            <span class="badge">${j.status}</span>
+          </div>
+          <div style="margin-top:4px;color:#cbd5e1">${j.prompt}</div>
+          ${j.videoUrl ? `
+            <video src="${j.videoUrl}" controls style="width:100%;border-radius:8px;margin-top:8px"></video>
+            <a href="${j.videoUrl}" download style="display:inline-block;margin-top:6px;color:#4ade80;text-decoration:none">⬇ Download 30s Video</a>
+          ` : ''}
+        </div>
+      `).join('');
     }
 
     async function generateVideo() {
@@ -147,7 +188,9 @@
       const data = await res.json();
       if (data.error) return alert(data.error);
       document.getElementById('credits').innerText = data.credits;
-      document.getElementById('studioMsg').innerText = 'Job queued! Status: ' + data.job.status;
+      document.getElementById('studioMsg').innerText = 'Job queued! Waiting for Colab worker...';
+      document.getElementById('prompt').value = '';
+      loadMyJobs();
     }
 
     async function submitPayment() {
@@ -195,7 +238,7 @@
       const jList = document.getElementById('jobList');
       jList.innerHTML = db.jobs.map(j => `
         <div class="item">
-          <strong>${j.email}</strong> (${j.style} • ${j.language})<br/>${j.prompt}
+          <strong>${j.email}</strong> (${j.style} • ${j.language}) [${j.status}]<br/>${j.prompt}
         </div>
       `).join('') || '<div class="item">No jobs yet.</div>';
     }
@@ -229,6 +272,7 @@
 
     loadConfig();
     loadUser();
+    setInterval(loadMyJobs, 5000);
   </script>
 </body>
 </html>
