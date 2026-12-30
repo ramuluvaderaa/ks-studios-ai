@@ -1,6 +1,8 @@
 name: KS Studios AI Worker
 
 on:
+  repository_dispatch:
+    types: [ks_render_job]
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
