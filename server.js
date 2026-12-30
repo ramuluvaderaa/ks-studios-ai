@@ -78,10 +78,23 @@ app.post('/api/jobs', (req, res) => {
   };
   db.jobs.unshift(job);
   writeDB(db);
+
+  // Auto-trigger GitHub Actions worker
+  if (process.env.GITHUB_TOKEN && process.env.GITHUB_REPO) {
+    fetch(`https://api.github.com/repos/${process.env.GITHUB_REPO}/dispatches`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.GITHUB_TOKEN}`,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ event_type: 'ks_render_job' })
+    }).catch(() => {});
+  }
+
   res.json({ job, credits: user.credits });
 });
 
-// ---- COLAB WORKER ENDPOINTS ----
 app.get('/api/worker/next', (req, res) => {
   if (req.headers['x-worker-key'] !== WORKER_KEY) {
     return res.status(401).json({ error: 'Unauthorized worker' });
