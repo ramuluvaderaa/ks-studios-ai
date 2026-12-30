@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KS Studios AI</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #0b0d14; color: #fff; padding: 16px; }
+    .container { max-width: 720px; margin: 0 auto; }
+    .banner { border-radius: 14px; overflow: hidden; position: relative; margin-bottom: 16px; background: #151926; }
+    .banner img { width: 100%; height: 180px; object-fit: cover; opacity: 0.7; display: block; }
+    .banner-text { position: absolute; bottom: 12px; left: 16px; right: 16px; text-shadow: 0 2px 8px #000; }
+    .card { background: #141824; border: 1px solid #262c40; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    input, textarea, select, button { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #2c334a; background: #0d1018; color: #fff; margin-top: 8px; }
+    button { background: #6366f1; border: none; font-weight: 600; cursor: pointer; }
+    button:hover { background: #4f46e5; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tabs button { margin-top: 0; background: #1d2233; }
+    .tabs button.active { background: #6366f1; }
+    .hidden { display: none; }
+    .item { background: #0d1018; padding: 10px; border-radius: 8px; margin-top: 8px; font-size: 14px; border: 1px solid #222738; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; background: #22c55e22; color: #4ade80; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="banner">
+      <img id="bannerImg" src="" alt="KS Studios AI Banner" />
+      <div class="banner-text">
+        <h2 id="bannerTitle" style="margin:0">KS Studios AI</h2>
+        <p id="bannerSub" style="margin:4px 0 0;font-size:14px"></p>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button id="tabStudio" class="active" onclick="showTab('studio')">Studio</button>
+      <button id="tabPricing" onclick="showTab('pricing')">USDT Plans</button>
+      <button id="tabAdmin" onclick="showTab('admin')">Admin</button>
+    </div>
+
+    <!-- STUDIO -->
+    <div id="studio" class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong>Create 30s AI Video</strong>
+        <span class="badge">Credits: <span id="credits">3</span></span>
+      </div>
+      <input id="userEmail" placeholder="Your Email" value="demo@ksstudios.ai" onchange="loadUser()" />
+      <textarea id="prompt" rows="3" placeholder="Describe your ultra-realistic 30s scene..."></textarea>
+      <select id="style">
+        <option>Ultra Realistic 4K (Cinema)</option>
+        <option>Unreal Engine 5 Look</option>
+        <option>Blender EEVEE Fast</option>
+        <option>Product Commercial</option>
+      </select>
+      <select id="language">
+        <option>Telugu</option>
+        <option>Hindi</option>
+        <option>English</option>
+        <option>Tamil</option>
+        <option>Spanish</option>
+        <option>Arabic</option>
+        <option>Japanese</option>
+      </select>
+      <button onclick="generateVideo()">Generate 30s Video (1 Credit)</button>
+      <div id="studioMsg" style="margin-top:10px;font-size:14px;color:#4ade80"></div>
+    </div>
+
+    <!-- USDT PRICING -->
+    <div id="pricing" class="card hidden">
+      <strong>Buy Credits with USDT</strong>
+      <p style="font-size:14px;color:#94a3b8">Send USDT to our wallet & submit your Transaction ID (TxID). Admin will verify & add credits.</p>
+      <div class="item">
+        <div>Network: <strong id="usdtNet">TRC20</strong></div>
+        <div style="word-break:break-all;margin-top:4px">Wallet: <strong id="usdtWallet">-</strong></div>
+      </div>
+      <select id="planSelect">
+        <option value="Creator Pro|5">Creator Pro — $5 USDT (60 Credits)</option>
+        <option value="Studio Unlimited|15">Studio Unlimited — $15 USDT (250 Credits)</option>
+      </select>
+      <input id="payEmail" placeholder="Your Email" value="demo@ksstudios.ai" />
+      <input id="txid" placeholder="Paste USDT Transaction Hash (TxID)" />
+      <button onclick="submitPayment()">Submit Payment Proof</button>
+      <div id="payMsg" style="margin-top:10px;font-size:14px;color:#4ade80"></div>
+    </div>
+
+    <!-- ADMIN -->
+    <div id="admin" class="card hidden">
+      <strong>Admin Panel</strong>
+      <input id="adminPin" type="password" placeholder="Enter Admin PIN (default: 1234)" />
+      <button onclick="adminLogin()">Unlock Admin</button>
+      <div id="adminContent" class="hidden" style="margin-top:16px">
+        <h4>Edit Promo Banner</h4>
+        <input id="editTitle" placeholder="Banner Title" />
+        <input id="editSub" placeholder="Banner Subtitle" />
+        <input id="editImg" placeholder="Banner Image URL" />
+        <button onclick="saveBanner()">Update Banner</button>
+
+        <h4 style="margin-top:16px">Pending USDT Payments</h4>
+        <div id="paymentList"></div>
+
+        <h4 style="margin-top:16px">Render Queue</h4>
+        <div id="jobList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentPin = '';
+
+    function showTab(tab) {
+      ['studio','pricing','admin'].forEach(t => {
+        document.getElementById(t).classList.toggle('hidden', t !== tab);
+        document.getElementById('tab' + t[0].toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
+      });
+    }
+
+    async function loadConfig() {
+      const res = await fetch('/api/config');
+      const data = await res.json();
+      document.getElementById('bannerTitle').innerText = data.banner.title;
+      document.getElementById('bannerSub').innerText = data.banner.subtitle;
+      document.getElementById('bannerImg').src = data.banner.image;
+      document.getElementById('usdtWallet').innerText = data.usdtWallet;
+      document.getElementById('usdtNet').innerText = data.usdtNetwork;
+    }
+
+    async function loadUser() {
+      const email = document.getElementById('userEmail').value.trim();
+      if (!email) return;
+      const res = await fetch('/api/user/' + encodeURIComponent(email));
+      const user = await res.json();
+      document.getElementById('credits').innerText = user.credits;
+    }
+
+    async function generateVideo() {
+      const email = document.getElementById('userEmail').value.trim();
+      const prompt = document.getElementById('prompt').value.trim();
+      const style = document.getElementById('style').value;
+      const language = document.getElementById('language').value;
+      if (!prompt) return alert('Enter a prompt');
+      const res = await fetch('/api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, prompt, style, language })
+      });
+      const data = await res.json();
+      if (data.error) return alert(data.error);
+      document.getElementById('credits').innerText = data.credits;
+      document.getElementById('studioMsg').innerText = 'Job queued! Status: ' + data.job.status;
+    }
+
+    async function submitPayment() {
+      const email = document.getElementById('payEmail').value.trim();
+      const [plan, amount] = document.getElementById('planSelect').value.split('|');
+      const txid = document.getElementById('txid').value.trim();
+      if (!txid) return alert('Paste your TxID');
+      await fetch('/api/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, plan, amount, txid })
+      });
+      document.getElementById('payMsg').innerText = 'Submitted! Admin notified.';
+      document.getElementById('txid').value = '';
+    }
+
+    async function adminLogin() {
+      const pin = document.getElementById('adminPin').value;
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin })
+      });
+      const data = await res.json();
+      if (!data.ok) return alert('Wrong PIN');
+      currentPin = pin;
+      document.getElementById('adminContent').classList.remove('hidden');
+      renderAdmin(data.db);
+    }
+
+    function renderAdmin(db) {
+      document.getElementById('editTitle').value = db.banner.title;
+      document.getElementById('editSub').value = db.banner.subtitle;
+      document.getElementById('editImg').value = db.banner.image;
+
+      const pList = document.getElementById('paymentList');
+      pList.innerHTML = db.payments.map(p => `
+        <div class="item">
+          <div><strong>${p.email}</strong> — ${p.plan} ($${p.amount}) [${p.status}]</div>
+          <div style="font-size:12px;color:#94a3b8;word-break:break-all">TxID: ${p.txid}</div>
+          ${p.status === 'Pending' ? `<button onclick="approvePayment('${p.id}')" style="margin-top:6px;background:#16a34a">Approve & Add 60 Credits</button>` : ''}
+        </div>
+      `).join('') || '<div class="item">No payments yet.</div>';
+
+      const jList = document.getElementById('jobList');
+      jList.innerHTML = db.jobs.map(j => `
+        <div class="item">
+          <strong>${j.email}</strong> (${j.style} • ${j.language})<br/>${j.prompt}
+        </div>
+      `).join('') || '<div class="item">No jobs yet.</div>';
+    }
+
+    async function saveBanner() {
+      const res = await fetch('/api/admin/banner', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pin: currentPin,
+          title: document.getElementById('editTitle').value,
+          subtitle: document.getElementById('editSub').value,
+          image: document.getElementById('editImg').value
+        })
+      });
+      if (res.ok) {
+        alert('Banner updated!');
+        loadConfig();
+      }
+    }
+
+    async function approvePayment(paymentId) {
+      const res = await fetch('/api/admin/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: currentPin, paymentId, creditsToAdd: 60 })
+      });
+      const data = await res.json();
+      if (data.ok) renderAdmin(data.db);
+    }
+
+    loadConfig();
+    loadUser();
+  </script>
+</body>
+</html>
