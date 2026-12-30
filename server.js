@@ -3,11 +3,15 @@ const fs = require('fs');
 const path = require('path');
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+
+const OUTPUT_DIR = path.join(__dirname, 'public', 'outputs');
+if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
 const DB_FILE = path.join(__dirname, 'db.json');
 const ADMIN_PIN = process.env.ADMIN_PIN || '1234';
+const WORKER_KEY = process.env.WORKER_KEY || 'ks-worker-secret';
 const USDT_WALLET = process.env.USDT_WALLET || 'YOUR_USDT_TRC20_ADDRESS';
 const USDT_NETWORK = process.env.USDT_NETWORK || 'TRC20';
 
@@ -47,6 +51,13 @@ app.get('/api/user/:email', (req, res) => {
   res.json(db.users[email]);
 });
 
+app.get('/api/my-jobs/:email', (req, res) => {
+  const db = readDB();
+  const email = req.params.email.toLowerCase();
+  const myJobs = db.jobs.filter(j => j.email.toLowerCase() === email);
+  res.json(myJobs);
+});
+
 app.post('/api/jobs', (req, res) => {
   const { email, prompt, language, style } = req.body;
   const db = readDB();
@@ -60,8 +71,9 @@ app.post('/api/jobs', (req, res) => {
     email,
     prompt,
     language: language || 'Telugu',
-    style: style || 'Ultra Realistic 4K',
-    status: 'Queued (Ready for Colab/Blender Worker)',
+    style: style || 'Ultra Realistic 4K (Cinema)',
+    status: 'Queued',
+    videoUrl: null,
     createdAt: new Date().toISOString()
   };
   db.jobs.unshift(job);
@@ -69,22 +81,50 @@ app.post('/api/jobs', (req, res) => {
   res.json({ job, credits: user.credits });
 });
 
+// ---- COLAB WORKER ENDPOINTS ----
+app.get('/api/worker/next', (req, res) => {
+  if (req.headers['x-worker-key'] !== WORKER_KEY) {
+    return res.status(401).json({ error: 'Unauthorized worker' });
+  }
+  const db = readDB();
+  const job = db.jobs.find(j => j.status === 'Queued');
+  if (!job) return res.json({ job: null });
+  job.status = 'Rendering';
+  writeDB(db);
+  res.json({ job });
+});
+
+app.post('/api/worker/complete', (req, res) => {
+  if (req.headers['x-worker-key'] !== WORKER_KEY) {
+    return res.status(401).json({ error: 'Unauthorized worker' });
+  }
+  const { jobId, videoBase64 } = req.body;
+  const db = readDB();
+  const job = db.jobs.find(j => j.id === jobId);
+  if (!job) return res.status(404).json({ error: 'Job not found' });
+
+  const fileName = `ks_${jobId}.mp4`;
+  const filePath = path.join(OUTPUT_DIR, fileName);
+  fs.writeFileSync(filePath, Buffer.from(videoBase64, 'base64'));
+
+  job.status = 'Completed';
+  job.videoUrl = `/outputs/${fileName}`;
+  writeDB(db);
+  res.json({ ok: true, videoUrl: job.videoUrl });
+});
+
 app.post('/api/payments', async (req, res) => {
   const { email, plan, amount, txid } = req.body;
   const db = readDB();
   const payment = {
     id: Date.now().toString(),
-    email,
-    plan,
-    amount,
-    txid,
+    email, plan, amount, txid,
     status: 'Pending',
     createdAt: new Date().toISOString()
   };
   db.payments.unshift(payment);
   writeDB(db);
 
-  // Telegram Notification (Optional)
   if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
     const msg = `New USDT Payment!\nUser: ${email}\nPlan: ${plan} ($${amount})\nTxID: ${txid}`;
     fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
@@ -93,15 +133,11 @@ app.post('/api/payments', async (req, res) => {
       body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: msg })
     }).catch(() => {});
   }
-
   res.json({ ok: true, payment });
 });
 
 app.post('/api/admin/login', (req, res) => {
-  if (req.body.pin === ADMIN_PIN) {
-    const db = readDB();
-    return res.json({ ok: true, db });
-  }
+  if (req.body.pin === ADMIN_PIN) return res.json({ ok: true, db: readDB() });
   res.status(401).json({ error: 'Wrong PIN' });
 });
 
